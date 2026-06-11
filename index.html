@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker Dieta</title>
+
+<style>
+body{font-family:Arial;margin:0;background:#f3f4f6}
+header{background:#22c55e;color:white;padding:15px;text-align:center}
+.card{background:white;margin:10px;padding:14px;border-radius:10px}
+button{margin:4px;padding:8px;font-size:16px;border-radius:8px;border:1px solid #ccc}
+.active{border:2px solid #22c55e;background:#eaffea}
+.week-active{background:#22c55e;color:white;border:3px solid #166534}
+.tab-active{background:#22c55e;color:white}
+input{margin:4px;padding:6px}
+#weeks button{padding:12px 16px;font-size:16px;margin:6px}
+small{color:#555}
+</style>
+</head>
+
+<body>
+
+<header>Tracker Dieta</header>
+
+<div id="weeks"></div>
+
+<div style="text-align:center">
+<input id="peso" placeholder="peso kg"
+onfocus="this.select()"
+oninput="this.value=this.value.replace(/[^0-9,]/g,'').replace(/(,.*),/g,'$1')">
+</div>
+
+<div id="tabs"></div>
+<div id="percent"></div>
+<div id="app"></div>
+
+<script>
+
+let week=1,tab='check',selectedDay=null;
+
+let data=JSON.parse(localStorage.getItem('data')||'{}');
+let weights=JSON.parse(localStorage.getItem('weights')||'{}');
+let history=JSON.parse(localStorage.getItem('history')||'[]');
+
+const days=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
+
+const spesaData={
+ 1:["Latte","Pasta","Frutta"],
+ 2:["Riso","Verdure"],
+ 3:["Pane","Ceci"],
+ 4:["Insalata","Yogurt"]
+};
+
+const prepData={
+ 1:["Cuoci pasta","Taglia verdure"],
+ 2:["Prepara riso","Organizza pasti"],
+ 3:["Cuoci legumi","Prepara snack"],
+ 4:["Prepara insalata","Taglia frutta"]
+};
+
+function init(){
+ if(!data[week]){
+  data[week]=Array(7).fill().map(()=>({
+   colazione:false,spMattina:false,pranzo:false,
+   spPomeriggio:false,cena:false,
+   sport:false,libero:false,
+   minuti:0,kcal:0
+  }));
+ }
+}
+
+function save(){localStorage.setItem('data',JSON.stringify(data));}
+
+function setWeek(w){week=w;render();}
+function setTab(t){tab=t;selectedDay=null;render();}
+
+function toggle(i,k){
+ data[week][i][k]=!data[week][i][k];
+
+ if(k==="sport" && !data[week][i][k]){
+  data[week][i].minuti=0;
+  data[week][i].kcal=0;
+ }
+
+ save();
+ render();
+}
+
+function setMin(i,v){
+ let n=parseInt(v);
+ data[week][i].minuti=isNaN(n)?0:n;
+ save();
+}
+
+function setKcal(i,v){
+ let n=parseInt(v);
+ data[week][i].kcal=isNaN(n)?0:n;
+ save();
+}
+
+function resetWeek(){
+ if(!confirm("Reset settimana?")) return;
+
+ data[week]=Array(7).fill().map(()=>({
+  colazione:false,spMattina:false,pranzo:false,
+  spPomeriggio:false,cena:false,
+  sport:false,libero:false,
+  minuti:0,kcal:0
+ }));
+
+ weights[week]="";
+
+ localStorage.setItem('weights',JSON.stringify(weights));
+ save();
+
+ render();
+}
+
+function percent(){
+ let w=data[week],t=0,d=0;
+ w.forEach(day=>{
+  Object.keys(day).forEach(k=>{
+   if(k!="minuti" && k!="kcal"){
+    t++;
+    if(day[k]) d++;
+   }
+  });
+ });
+ return Math.round(d*100/t);
+}
+
+function getStats(w){
+ let g=0,m=0,k=0;
+ (data[w]||[]).forEach(d=>{
+  if(d.sport) g++;
+  m+=(d.minuti||0);
+  k+=(d.kcal||0);
+ });
+ return {g,m,k};
+}
+
+function saveWeek(){
+ let n=new Date();
+ history.push({
+  week,
+  weight:weights[week],
+  date:n.toLocaleDateString(),
+  time:n.toLocaleTimeString()
+ });
+ localStorage.setItem('history',JSON.stringify(history));
+ render();
+}
+
+function deleteItem(i){
+ if(confirm("Cancella?")){
+  history.splice(i,1);
+  localStorage.setItem('history',JSON.stringify(history));
+  render();
+ }
+}
+
+function showDetail(i){
+ tab="diet";
+ selectedDay=i;
+ render();
+}
+
+document.addEventListener("input",e=>{
+ if(e.target.id==="peso"){
+  weights[week]=e.target.value;
+  localStorage.setItem('weights',JSON.stringify(weights));
+ }
+});
+
+function render(){
+
+ init();
+
+ document.getElementById("peso").value=weights[week]||"";
+
+ document.getElementById("percent").innerHTML="Completamento: "+percent()+"%";
+
+ let whtml="";
+ [1,2,3,4].forEach(w=>{
+  whtml+=`<button class="${week==w?'week-active':''}" onclick="setWeek(${w})">${w}</button>`;
+ });
+ document.getElementById("weeks").innerHTML=whtml;
+
+ document.getElementById("tabs").innerHTML=`
+ <button class="${tab=='check'?'tab-active':''}" onclick="setTab('check')">CHECK</button>
+ <button class="${tab=='diet'?'tab-active':''}" onclick="setTab('diet')">DIETA</button>
+ <button class="${tab=='report'?'tab-active':''}" onclick="setTab('report')">REPORT</button>
+ <button class="${tab=='spesa'?'tab-active':''}" onclick="setTab('spesa')">SPESA</button>
+ <button class="${tab=='prep'?'tab-active':''}" onclick="setTab('prep')">PREP</button>
+ `;
+
+ let html="";
+
+ if(tab=="check"){
+  days.forEach((d,i)=>{
+   let day=data[week][i];
+
+   html+=`
+   <div class='card'><b>${d}</b><br>
+
+   <button class='${day.colazione?'active':''}' onclick='toggle(${i},"colazione")'>☕</button>
+   <button class='${day.spMattina?'active':''}' onclick='toggle(${i},"spMattina")'>🍎</button>
+   <button class='${day.pranzo?'active':''}' onclick='toggle(${i},"pranzo")'>🍝</button>
+   <button class='${day.spPomeriggio?'active':''}' onclick='toggle(${i},"spPomeriggio")'>🍌</button>
+   <button class='${day.cena?'active':''}' onclick='toggle(${i},"cena")'>🍽</button>
+   <button class='${day.sport?'active':''}' onclick='toggle(${i},"sport")'>🏃</button>
+   <button class='${day.libero?'active':''}' onclick='toggle(${i},"libero")'>🍕</button>
+   <button onclick='showDetail(${i})'>🔍</button>
+
+   <br><small>Attività</small><br>
+
+   <input placeholder='min' value='${day.minuti||""}' onchange='setMin(${i},this.value)' ${!day.sport?"disabled":""}>
+   <input placeholder='kcal' value='${day.kcal||""}' onchange='setKcal(${i},this.value)' ${!day.sport?"disabled":""}>
+
+   </div>`;
+  });
+
+  html+=`<button onclick='saveWeek()'>Salva settimana</button>
+          <button onclick='resetWeek()' style='background:red;color:white'>RESET</button>`;
+ }
+
+ if(tab=="diet"){
+  if(selectedDay==null){
+   days.forEach((d,i)=>{
+     html+=`<div class='card' onclick='selectedDay=${i};render()'>${d}</div>`;
+   });
+  }else{
+   html+=`<div class='card'><h3>${days[selectedDay]}</h3>
+   <p>☕ Colazione</p>
+   <p>🍎 Spuntino</p>
+   <p>🍝 Pranzo</p>
+   <p>🍌 Spuntino</p>
+   <p>🍽 Cena</p>
+   <button onclick='selectedDay=null;render()'>⬅ Torna</button>
+   </div>`;
+  }
+ }
+
+ if(tab=="report"){
+  history.forEach((h,i)=>{
+   let s=getStats(h.week);
+   html+=`<div class='card'>
+   Sett ${h.week} → ${h.weight||""}kg<br>
+   ✅ ${s.g}g ${s.m}min 🔥${s.k}<br>
+   <small>${h.date} ${h.time}</small>
+   <button onclick='deleteItem(${i})'>❌</button>
+   </div>`;
+  });
+ }
+
+ if(tab=="spesa"){
+  (spesaData[week]||[]).forEach(x=>html+=`<div class='card'>🛒 ${x}</div>`);
+ }
+
+ if(tab=="prep"){
+  (prepData[week]||[]).forEach(x=>html+=`<div class='card'>🍱 ${x}</div>`);
+ }
+
+ document.getElementById("app").innerHTML=html;
+}
+
+render();
+
+</script>
+
+</body>
+</html>
